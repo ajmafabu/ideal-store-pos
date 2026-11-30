@@ -105,6 +105,10 @@ class _DesktopBillingScreenState extends ConsumerState<DesktopBillingScreen> wit
   // Product list state
   String _selectedTier = 'normal';
 
+  /// Wholesale / Bulk price tiers are hidden (owner, 30 Nov 2026): every
+  /// bill uses the normal price. Set to true to bring the buttons and F5 back.
+  static const _showPriceTiers = false;
+
   double get _billDiscount =>
       double.tryParse(_billDiscountController.text) ?? 0;
 
@@ -158,6 +162,7 @@ class _DesktopBillingScreenState extends ConsumerState<DesktopBillingScreen> wit
 
   @override
   void onF5() {
+    if (!_showPriceTiers) return;
     const tiers = ['normal', 'wholesale', 'bulk'];
     final nextIndex = (tiers.indexOf(_selectedTier) + 1) % tiers.length;
     setState(() => _selectedTier = tiers[nextIndex]);
@@ -3245,27 +3250,29 @@ class _DesktopBillingScreenState extends ConsumerState<DesktopBillingScreen> wit
           ),
           const SizedBox(height: 14),
 
-          // PRICING TIER
-          const Text(
-            'PRICING TIER',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF64748B),
-              letterSpacing: 0.5,
+          // PRICING TIER (hidden, see _showPriceTiers)
+          if (_showPriceTiers) ...[
+            const Text(
+              'PRICING TIER',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF64748B),
+                letterSpacing: 0.5,
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              _tierButton('Normal', 'normal', const Color(0xFF2563EB), session),
-              const SizedBox(width: 4),
-              _tierButton('Wholesale', 'wholesale', const Color(0xFFF97316), session),
-              const SizedBox(width: 4),
-              _tierButton('Bulk', 'bulk', const Color(0xFF8B5CF6), session),
-            ],
-          ),
-          const SizedBox(height: 14),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                _tierButton('Normal', 'normal', const Color(0xFF2563EB), session),
+                const SizedBox(width: 4),
+                _tierButton('Wholesale', 'wholesale', const Color(0xFFF97316), session),
+                const SizedBox(width: 4),
+                _tierButton('Bulk', 'bulk', const Color(0xFF8B5CF6), session),
+              ],
+            ),
+            const SizedBox(height: 14),
+          ],
 
           // PAYMENT METHOD
           const Text(
