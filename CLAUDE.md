@@ -16,8 +16,8 @@ flutter test                                :: all tests must pass
 flutter build windows --release             :: output: build\windows\x64\runner\Release
 ```
 
-- Analyze only `lib test`. Root scripts (`translate_tamil*.dart`, `clear_tamil.dart`,
-  `tool/`) are one-off helpers and are excluded in `analysis_options.yaml`.
+- Analyze only `lib test`. Tamil helper scripts (`tool/translate_tamil*.dart`, `tool/clear_tamil.dart`,
+  everything else in `tool/`) are one-off helpers and are excluded in `analysis_options.yaml`.
 - Any analyzer **warning** fails the release; fix it, do not suppress it.
 - Supabase URL/key: `lib/config/supabase_config.dart` reads `--dart-define=SUPABASE_URL` /
   `SUPABASE_ANON_KEY` and falls back to the built-in values. The anon key is a JWT
