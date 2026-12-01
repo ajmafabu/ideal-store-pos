@@ -2,7 +2,11 @@
 
 **Smart Store, Smart Business.** This is a point-of-sale and accounting app for Indian retail and wholesale shops, built with Flutter and Supabase. It runs the daily billing at IDEAL STORE, a wholesale general store in Tamil Nadu.
 
-<!-- Add 2–3 screenshots here, for example: ![Billing screen](docs/screenshots/billing.png) -->
+| Billing (Windows till) | Dashboard |
+|---|---|
+| ![Billing screen](docs/screenshots/billing.png) | ![Dashboard](docs/screenshots/dashboard.png) |
+
+<sub>Dashboard figures are blurred.</sub>
 
 ## Features
 
