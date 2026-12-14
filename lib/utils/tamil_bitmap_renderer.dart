@@ -31,17 +31,19 @@ class TamilBitmapRenderer {
   static const double _snoX = 2;
   static const double _snoW = 35;
 
+  // the number columns are wide enough for 1880.00 / 18800.00 (they ran
+  // into each other on ₹1,880 rice, Dec 2026); the item name gives way
   static const double _partX = 37;
-  static const double _partW = 270;
+  static const double _partW = 222;
 
-  static const double _qtyX = 307;
-  static const double _qtyW = 45;
+  static const double _qtyX = 259;
+  static const double _qtyW = 55;
 
-  static const double _rateX = 352;
-  static const double _rateW = 90;
+  static const double _rateX = 314;
+  static const double _rateW = 104;
 
-  static const double _amtX = 442;
-  static const double _amtW = 100;
+  static const double _amtX = 418;
+  static const double _amtW = 124;
 
   static const double _tableRight = 542;
   static const double _lineGap = 1.5;
@@ -116,7 +118,7 @@ class TamilBitmapRenderer {
 
   /// The Windows thermal bill as one picture (redesigned 18 Oct 2026, owner:
   /// "more professional"):
-  ///   shop name · QUOTATION on a black band · bill no | date and time ·
+  ///   QUOTATION between two rules (no shop name) · bill no | date and time ·
   ///   customer · item table with rules only (no box round every cell) ·
   ///   totals in a money column · NET TOTAL on a black band · amount in
   ///   words · how it was paid · thank you.
@@ -211,14 +213,16 @@ class TamilBitmapRenderer {
     String? billNo, dateTime;
     for (final line in headerLines) {
       if (line.isEmpty) continue;
-      if (line == headerLines.first) {
-        centered(line, 36, bold: true);
-      } else if (line == 'QUOTATION') {
+      // QUOTATION first: the bill no longer starts with the shop name, so the
+      // first line is QUOTATION and must not be drawn as a big name
+      if (line == 'QUOTATION') {
         rule();
         final tp = _makeTp('QUOTATION', 26, true, letterSpacing: 6)..layout(maxWidth: width);
         blocks.add(_Block(tp.height + 2, (c, y) => tp.paint(c, Offset(left + (width - tp.width) / 2, y + 1))));
         rule();
         gap(4);
+      } else if (line == headerLines.first) {
+        centered(line, 36, bold: true);
       } else if (line.startsWith('Bill No:')) {
         billNo = line;
       } else if (line.startsWith('Date:')) {
@@ -251,9 +255,9 @@ class TamilBitmapRenderer {
       final cells = [
         _makeTp('${row.sNo}', 24, false)..layout(maxWidth: _snoW),
         _makeTp(row.productName, 24, true)..layout(maxWidth: _partW - 6),
-        _makeTp(formatQty(row.qty), 24, true)..layout(maxWidth: _qtyW + 10),
-        _makeTp(row.rate.toStringAsFixed(2), 24, false)..layout(maxWidth: _rateW),
-        _makeTp(row.amount.toStringAsFixed(2), 24, true)..layout(maxWidth: _amtW),
+        _fitTp(formatQty(row.qty), 24, true, _qtyW),
+        _fitTp(row.rate.toStringAsFixed(2), 24, false, _rateW - 6),
+        _fitTp(row.amount.toStringAsFixed(2), 24, true, _amtW - 6),
       ];
       final h = cells.fold<double>(0, (m, t) => t.height > m ? t.height : m) + 6;
       blocks.add(_Block(h, (c, y) => _paintRow(c, y + 3, cells)));
@@ -301,6 +305,17 @@ class TamilBitmapRenderer {
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     return byteData?.buffer.asUint8List() ?? Uint8List(0);
+  }
+
+  /// A number on one line that fits [maxW]: a smaller font rather than
+  /// running into the next column.
+  static TextPainter _fitTp(String text, double size, bool bold, double maxW) {
+    var tp = _makeTp(text, size, bold)..layout();
+    while (tp.width > maxW && size > 14) {
+      size -= 2;
+      tp = _makeTp(text, size, bold)..layout();
+    }
+    return tp;
   }
 
   /// One table row: # centred, item from the left, numbers right-aligned.

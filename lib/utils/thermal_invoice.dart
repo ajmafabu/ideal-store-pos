@@ -100,17 +100,12 @@ class ThermalInvoice {
     final dateStr = DateFormat('dd/MM/yyyy').format(now);
     final timeStr = DateFormat('hh:mm a').format(now);
 
-    final displayName =
-        (useTamil && shopNameTamil != null && shopNameTamil.isNotEmpty)
-        ? shopNameTamil
-        : shopName;
-
     // the customer: given, or the one saved on the bill (the Windows till
     // printed without it, 18 Oct 2026)
     final customer = (customerName?.trim().isNotEmpty ?? false) ? customerName!.trim() : sale.customerName?.trim();
     final header = <String>[
-      // no address on the thermal bill (owner, 18 Oct 2026)
-      displayName,
+      // no shop name or address on the bill: it starts with QUOTATION
+      // (owner, 18 Oct and 14 Dec 2026)
       'QUOTATION',
       // a bill saved offline gets its real number when it syncs
       'Bill No: ${sale.invoiceLabel}${sale.invoiceNo == null ? ' (offline - provisional)' : ''}',
@@ -200,13 +195,8 @@ class ThermalInvoice {
     final dateStr = DateFormat('dd/MM/yyyy').format(istCreated);
     final timeStr = DateFormat('hh:mm a').format(istCreated);
 
-    final displayName =
-        (useTamil && shopNameTamil != null && shopNameTamil.isNotEmpty)
-        ? shopNameTamil
-        : shopName;
-
     final header = <String>[
-      displayName,
+      // no shop name on the bill (owner, 14 Dec 2026)
       'QUOTATION',
       'Date: $dateStr  Time: $timeStr',
     ];

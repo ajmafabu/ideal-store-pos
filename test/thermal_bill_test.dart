@@ -51,6 +51,13 @@ void main() {
       expect(r.headerLines, contains('QUOTATION'));
     });
 
+    test('no shop name either: the bill starts with QUOTATION (owner, 14 Dec 2026)', () {
+      final r = ThermalInvoice.generate(sale: _sale(), shopName: 'IDEAL STORE', shopNameTamil: 'ஐடியல் ஸ்டோர்', useTamil: true);
+      expect(r.headerLines.first, 'QUOTATION');
+      expect(r.headerLines.join('\n'), isNot(contains('IDEAL STORE')));
+      expect(r.headerLines.join('\n'), isNot(contains('ஐடியல்')));
+    });
+
     test('amount in words, the Indian way', () {
       expect(ThermalInvoice.amountInWords(510), 'Rupees Five Hundred Ten Only');
       expect(ThermalInvoice.amountInWords(516.36), 'Rupees Five Hundred Sixteen and Thirty Six Paise Only');
