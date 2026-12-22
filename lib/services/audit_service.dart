@@ -4,7 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/hive_adapter.dart';
 import '../utils/logger.dart';
 
-/// Logs important business actions for compliance and troubleshooting.
+/// Logs important business actions: deletes, edits, PIN changes. New
+/// documents and sign-ins are not logged (sql/2026_12_slim_logs.sql).
 /// Stores audit entries in a local Hive box AND in Supabase.
 /// When offline, queues to Hive and syncs on next online connection.
 class AuditService {
@@ -85,13 +86,18 @@ class AuditService {
     }
   }
 
-  /// Query audit log
+  /// Rows per page when the log is read. Never download the whole table:
+  /// a log screen asks for one page at a time, only when it is opened.
+  static const pageSize = 50;
+
+  /// One page of the audit log, newest first (admin only; RLS).
+  /// [page] 0 is the newest [pageSize] rows, 1 the next, and so on.
   Future<List<Map<String, dynamic>>> getAuditLog({
     String? entityType,
     String? entityId,
     DateTime? from,
     DateTime? to,
-    int limit = 100,
+    int page = 0,
   }) async {
     try {
       var query = Supabase.instance.client
@@ -109,9 +115,10 @@ class AuditService {
       if (to != null) {
         query = query.lte('created_at', to.toIso8601String());
       }
+      final start = page * pageSize;
       final response = await query
           .order('created_at', ascending: false)
-          .limit(limit);
+          .range(start, start + pageSize - 1);
       return List<Map<String, dynamic>>.from(response);
     } catch (e) {
       Logger.warning('Failed to query audit log: $e');

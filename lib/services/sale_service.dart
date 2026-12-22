@@ -61,13 +61,6 @@ class SaleService {
           );
       final created = Sale.fromJson(response);
       ProductService.invalidateCache();
-      AuditService().log(
-        action: 'create',
-        entityType: 'sale',
-        entityId: created.id,
-        newData: {'final_amount': created.finalAmount, 'invoice_no': created.invoiceNo},
-        description: 'Sale #${created.invoiceLabel} for Rs.${created.finalAmount}',
-      );
       return sale.customerName != null ? created.copyWith(customerName: sale.customerName) : created;
     } catch (e) {
       if (isDuplicateKey(e)) {

@@ -39,13 +39,6 @@ class ExpenseService {
     try {
       final response = await _client.from('expenses').insert(data).select().single();
       final createdExpense = Expense.fromJson(response);
-      AuditService().log(
-        action: 'create',
-        entityType: 'expense',
-        entityId: createdExpense.id,
-        newData: data,
-        description: 'Expense Rs.${expense.amount} (${expense.category})',
-      );
       return createdExpense;
     } catch (e) {
       Logger.error('createExpense', e);

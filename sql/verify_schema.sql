@@ -227,5 +227,26 @@ checks AS (
               WHEN NOT ('supplier_returns' = ANY (public.backup_table_list()))
               THEN 'backups miss the new tables — run sql/2026_10_inventory_tools.sql again'
               ELSE 'count while selling, Stock In/Out log, return to supplier, product history' END
+  UNION ALL
+  SELECT 25, 'slim logs + monthly clean-up',
+         CASE WHEN to_regprocedure('public.purge_old_logs(integer)') IS NULL THEN 'MISSING'
+              WHEN pg_get_functiondef(to_regprocedure('public.audit_trigger_func()')) ILIKE '%slim logs%'
+                   AND EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'a_slim_transaction_edits' AND NOT tgisinternal)
+                   AND EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'z_audit_product_prices' AND NOT tgisinternal)
+                   AND NOT has_function_privilege('authenticated', 'public.purge_old_logs(integer)', 'EXECUTE')
+                   AND NOT has_function_privilege('anon', 'public.purge_old_logs(integer)', 'EXECUTE')
+              THEN CASE WHEN to_regclass('cron.job') IS NULL
+                          OR (xpath('//v/text()', query_to_xml('SELECT count(*) AS v FROM cron.job WHERE jobname = ''ideal-purge-old-logs''', false, true, '')))[1]::text::int = 0
+                        THEN 'INFO' ELSE 'OK' END
+              ELSE 'PROBLEM' END,
+         CASE WHEN to_regprocedure('public.purge_old_logs(integer)') IS NULL
+              THEN 'every bill is copied into audit_log — run sql/2026_12_slim_logs.sql'
+              WHEN pg_get_functiondef(to_regprocedure('public.audit_trigger_func()')) NOT ILIKE '%slim logs%'
+              THEN 'full logging is back (2026_10_audit_fixes.sql was run again) — run sql/2026_12_slim_logs.sql again'
+              WHEN to_regclass('cron.job') IS NULL
+              THEN 'monthly clean-up NOT scheduled — enable pg_cron (Database -> Extensions), then run sql/2026_12_slim_logs.sql again'
+              WHEN (xpath('//v/text()', query_to_xml('SELECT count(*) AS v FROM cron.job WHERE jobname = ''ideal-purge-old-logs''', false, true, '')))[1]::text::int = 0
+              THEN 'monthly clean-up NOT scheduled — run sql/2026_12_slim_logs.sql again'
+              ELSE 'logs: deletes, edits, price changes; older than 90 days removed monthly' END
 )
 SELECT check_name, status, detail FROM checks ORDER BY ord;

@@ -898,4 +898,87 @@ SELECT t.fails($$SELECT get_stock_history('10000000-0000-0000-0000-0000000001d1'
 RESET ROLE;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000a',false);
 
+-- ---------------------------------------------------------------- slim logs (2026_12_slim_logs.sql)
+-- the whole scenario above ran with slim logging
+SELECT t.eq((SELECT count(*) FROM audit_log WHERE table_name IS NOT NULL AND action = 'INSERT'), 0,
+  'slim logs: new documents are not copied into audit_log');
+SELECT t.eq((SELECT count(*) FROM audit_log WHERE table_name = 'account_transactions'
+             AND coalesce(old_data->>'source', '') <> 'manual'), 0,
+  'slim logs: cash-book lines of documents are not logged');
+SELECT t.eq((SELECT count(*) FROM audit_log WHERE table_name IN ('customers', 'suppliers') AND action = 'UPDATE'), 0,
+  'slim logs: balance refreshes are not logged');
+SELECT t.ok((SELECT count(*) FROM audit_log WHERE table_name = 'sales' AND action = 'DELETE' AND old_data ? 'items') > 0,
+  'slim logs: a deleted bill is still kept in full');
+SELECT t.ok((SELECT count(*) FROM transaction_edits WHERE transaction_type = 'sale') > 0
+            AND NOT EXISTS (SELECT 1 FROM transaction_edits WHERE new_data <> '{}'::jsonb)
+            AND NOT EXISTS (SELECT 1 FROM transaction_edits WHERE old_data = '{}'::jsonb),
+  'slim logs: bill edits keep the reason and the old version only');
+SELECT t.eq((SELECT count(*) FROM audit_log a WHERE a.table_name = 'sales' AND a.action = 'UPDATE'
+             AND EXISTS (SELECT 1 FROM transaction_edits te WHERE te.transaction_id = a.record_id
+                         AND te.created_at = a.created_at)), 0,
+  'slim logs: an edit is not stored twice');
+
+-- price change: one small row
+SET ROLE authenticated;
+UPDATE products SET selling_price = selling_price + 1 WHERE id = '10000000-0000-0000-0000-000000000003';
+RESET ROLE;
+SELECT t.ok((SELECT (old_data->>'selling_price')::numeric + 1 = (new_data->>'selling_price')::numeric
+             FROM audit_log WHERE action = 'PRICE' AND record_id = '10000000-0000-0000-0000-000000000003'
+             ORDER BY created_at DESC LIMIT 1), 'slim logs: a price change is logged (old -> new)');
+SET ROLE authenticated;
+UPDATE products SET selling_price = selling_price - 1 WHERE id = '10000000-0000-0000-0000-000000000003';
+RESET ROLE;
+
+-- clean-up: old rows and old-style copies go, recent deletes stay
+INSERT INTO audit_log (table_name, record_id, action, new_data, created_at)
+  VALUES ('sales', gen_random_uuid(), 'INSERT', '{"x":1}', now());
+INSERT INTO audit_log (table_name, record_id, action, old_data, created_at) VALUES
+  ('sales',             gen_random_uuid(), 'DELETE', '{"del100":1}',  now() - interval '100 days'),
+  ('supplier_payments', gen_random_uuid(), 'DELETE', '{"del300":1}',  now() - interval '300 days'),
+  ('sales',             gen_random_uuid(), 'DELETE', '{"del400":1}',  now() - interval '400 days'),
+  ('product_returns',   gen_random_uuid(), 'DELETE', '{"ret100":1}',  now() - interval '100 days'),
+  ('product_returns',   gen_random_uuid(), 'DELETE', '{"ret400":1}',  now() - interval '400 days'),
+  ('expenses',          gen_random_uuid(), 'UPDATE', '{"upd100":1}',  now() - interval '100 days');
+INSERT INTO audit_log (table_name, record_id, action, old_data, new_data, created_at)
+  VALUES ('expenses', gen_random_uuid(), 'UPDATE', '{"a":1}', '{"a":2}', now());
+INSERT INTO transaction_edits (transaction_type, transaction_id, reason, old_data, created_at)
+  VALUES ('sale', gen_random_uuid(), 'old edit', '{"o":1}', now() - interval '100 days');
+SELECT t.ok((SELECT new_data = '{}'::jsonb FROM transaction_edits WHERE reason = 'old edit'),
+  'slim logs: a new edit row never stores the new version');
+CREATE TEMP TABLE slim_before AS
+  SELECT (SELECT count(*) FROM audit_log WHERE table_name = 'sales' AND action = 'DELETE'
+          AND created_at > now() - interval '90 days') AS recent_deletes;
+SELECT t.ok((SELECT audit_rows_deleted >= 4 AND edit_rows_deleted >= 1 FROM purge_old_logs(90)),
+  'purge_old_logs: removes old rows and old-style copies');
+SELECT t.eq((SELECT count(*) FROM audit_log WHERE table_name IS NOT NULL AND action = 'INSERT'), 0,
+  '... no copies of new documents left');
+SELECT t.ok(EXISTS (SELECT 1 FROM audit_log WHERE old_data = '{"del100":1}'),
+  '... a bill deleted 100 days ago is kept (deletes: 365 days)');
+SELECT t.ok(EXISTS (SELECT 1 FROM audit_log WHERE old_data = '{"del300":1}'),
+  '... a supplier payment deleted 300 days ago is kept');
+SELECT t.ok(NOT EXISTS (SELECT 1 FROM audit_log WHERE old_data = '{"del400":1}'),
+  '... a bill deleted 400 days ago is removed');
+SELECT t.ok(EXISTS (SELECT 1 FROM audit_log WHERE old_data = '{"ret100":1}'),
+  '... a return deleted 100 days ago is kept');
+SELECT t.ok(NOT EXISTS (SELECT 1 FROM audit_log WHERE old_data = '{"ret400":1}'),
+  '... a return deleted 400 days ago is removed');
+SELECT t.ok(NOT EXISTS (SELECT 1 FROM audit_log WHERE old_data = '{"upd100":1}'),
+  '... other rows older than 90 days are removed (edits)');
+SELECT t.eq((SELECT count(*) FROM audit_log WHERE created_at < now() - interval '90 days'
+             AND NOT (action = 'DELETE' AND table_name IN ('sales', 'purchases', 'expenses', 'payments', 'supplier_payments', 'product_returns'))),
+  0, '... nothing else older than 90 days left');
+SELECT t.eq((SELECT count(*) FROM transaction_edits WHERE created_at < now() - interval '90 days'), 0,
+  '... no 90-day-old edits left');
+SELECT t.eq((SELECT count(*) FROM audit_log WHERE table_name = 'sales' AND action = 'DELETE'
+             AND created_at > now() - interval '90 days'), (SELECT recent_deletes FROM slim_before),
+  '... recent deleted bills are kept');
+SELECT t.ok((SELECT old_data IS NOT NULL AND new_data IS NULL FROM audit_log
+             WHERE table_name = 'expenses' AND old_data = '{"a":1}'), '... kept edits keep the old version only');
+SELECT t.ok((SELECT audit_rows_deleted = 0 AND edit_rows_deleted = 0 AND audit_rows_slimmed = 0 AND edit_rows_slimmed = 0
+             FROM purge_old_logs(90)), 'purge_old_logs: running it again changes nothing');
+SELECT t.fails($$SELECT purge_old_logs(7)$$, 'at least 30 days', 'purge_old_logs keeps at least 30 days');
+SET ROLE authenticated;
+SELECT t.fails($$SELECT purge_old_logs(90)$$, 'permission denied', 'the app cannot run the clean-up');
+RESET ROLE;
+
 \echo ALL SCENARIO TESTS PASSED

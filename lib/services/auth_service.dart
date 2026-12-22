@@ -126,11 +126,6 @@ class AuthService {
     });
 
     await _ensureActive();
-    AuditService().log(
-      action: 'sign_in',
-      entityType: 'auth',
-      description: 'Signed in with password: $email',
-    );
   }
 
   /// A deactivated or deleted staff login is signed straight out (#2).
@@ -278,12 +273,6 @@ class AuthService {
       throw Exception('Connection timed out. Check your internet and try again.');
     });
 
-    AuditService().log(
-      action: 'sign_in',
-      entityType: 'auth',
-      description: 'Signed in with PIN: $email',
-    );
-
     // After successful auth, verify PIN hash matches
     final user = _client.auth.currentUser;
     if (user != null) {
@@ -312,12 +301,6 @@ class AuthService {
   Future<void> signOut() async {
     await ProfileCache.clear();
     await _client.auth.signOut();
-
-    AuditService().log(
-      action: 'sign_out',
-      entityType: 'auth',
-      description: 'User signed out',
-    );
   }
 
   Future<void> updateProfile({

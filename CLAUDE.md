@@ -125,6 +125,16 @@ cashier and next customers' sales were saved over bills #3603 and #3610 (repaire
 - Use `Logger`, never `print`.
 - Validate forms with `utils/validators.dart` (amount, GSTIN, phone, quantity, HSN).
 
+**Logs (`sql/2026_12_slim_logs.sql`, Dec 2026).**
+- `audit_log` keeps only deletes, edits not made through the edit RPCs (old version),
+  manual cash-book changes, price changes (`PRICE` rows) and the app's delete/edit/PIN entries.
+  New documents, cash-book lines of documents and customer/supplier balance refreshes are not logged.
+- `transaction_edits` keeps reason + old version; `new_data` is always `{}`.
+- `purge_old_logs(90)` (deleted sales/purchases/expenses/payments/returns kept 365 days) runs monthly via pg_cron (job `ideal-purge-old-logs`); not callable by the app.
+- Never download these tables in normal sync; any log screen reads one page
+  (`AuditService.pageSize` = 50) when opened. If `2026_10_audit_fixes.sql` is re-run,
+  re-run the slim-logs file (verify check 25).
+
 **Tests.** Hive is encrypted. Tests call `HiveAdapter.useCipherForTests(...)` in `setUpAll`.
 
 ## Changing the database
@@ -223,5 +233,9 @@ Field issues on shop PCs:
   - 38 products are in category "Other";
   - all products have empty HSN and 0% GST (needed only for GST billing);
   - 5 same-name pairs were kept on purpose (different pack sizes or barcodes).
+- **Before the multi-shop launch: make the daily PC backup incremental** (download only rows
+  changed since the last backup). The full daily backup (`BackupService.autoBackupIfDue`) downloads
+  the whole database every day: about 2 GB egress a month per shop, against the 5 GB Supabase free
+  limit. Needs an `updated_at` (or change log) on every backed-up table.
 - Future: universal multi-shop POS. The plan is in `dream project.md` (not committed). The
   current DB is single-shop, so tenant isolation comes first.

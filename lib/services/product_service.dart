@@ -257,14 +257,6 @@ class ProductService {
 
       ProductService.invalidateCache();
 
-      AuditService().log(
-        action: 'create',
-        entityType: 'product',
-        entityId: createdProduct.id,
-        newData: response,
-        description: 'Created product: ${createdProduct.name}',
-      );
-
       return createdProduct;
     } catch (e, stackTrace) {
       Logger.error('createProduct', e, stackTrace);
